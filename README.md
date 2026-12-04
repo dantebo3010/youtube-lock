@@ -1,0 +1,103 @@
+# YouTube Lock
+
+Vídeo de YouTube a pantalla completa con la pantalla bloqueada para que los
+niños no puedan interactuar. Se sale únicamente con una contraseña.
+
+## Cómo funciona
+
+- Incrusta el vídeo con WebKitGTK a pantalla completa (sin barra de navegador).
+- YouTube se carga dentro de una página contenedora con un `Referer` válido y
+  el dominio `youtube-nocookie.com` (el de `www` devuelve el error 152-4);
+  sin Referer, YouTube devuelve los errores 152/153.
+- El parámetro `autoplay` no arranca solo: la app lanza `video.play()` por JS
+  desde el proceso principal nada más cargar y lo reanuda si YouTube pausa.
+- Una capa transparente encima del vídeo se traga todos los clics, scroll y
+  gestos táctiles.
+- Con el panel de contraseña oculto, la app también se traga todo el teclado
+  (incluidos Espacio, flechas, F5, F11, Ctrl+W, etc.).
+- El panel de desbloqueo aparece con **Ctrl+Alt+Shift+P**.
+- La contraseña se guarda como hash PBKDF2-HMAC-SHA256 (260.000 iteraciones,
+  sal aleatoria) en `~/.config/youtube-lock/config.json` con permisos `600`.
+
+## Uso normal
+
+```bash
+cd ~/proyectos/youtube-lock
+./run.sh "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+```
+
+También acepta el ID a secas:
+
+```bash
+./run.sh aqz-KE-bpKQ
+```
+
+### Flujo sin teclear la URL en la TTY
+
+La TTY no comparte el portapapeles con GNOME, así que se divide en dos pasos:
+
+1. Copia la URL del vídeo en el navegador (`Ctrl+C`).
+2. En GNOME: `./guarda.sh` (lee el portapapeles, extrae el ID y lo guarda).
+3. `Ctrl+Alt+F3` → en la TTY: `./kiosk.sh` **sin argumentos** → usa ese vídeo.
+
+`./run.sh` sin argumentos también usa el último vídeo guardado; si no hay ninguno,
+se usa el de demostración.
+
+La primera vez pide crear la contraseña. Después:
+
+- **Desbloquear:** Ctrl+Alt+Shift+P → escribir contraseña → Enter.
+- **Probar sin pantalla completa:** `python3 youtube_lock.py --windowed URL`.
+- **Diagnóstico de WebKit:** `YT_LOCK_DEBUG=1 ./run.sh URL` (muestra eventos de
+  carga en la terminal).
+- **Olvidaste la contraseña:** `python3 youtube_lock.py --reset` (borra el hash)
+  y vuelve a lanzar. Si la app está abierta, antes hay que matarla (ver abajo).
+
+Sin URL usa un vídeo de demostración (Big Buck Bunny, Creative Commons).
+
+El atajo de desbloqueo se cambia editando la constante `UNLOCK_COMBO` al
+principio de `youtube_lock.py` (sintaxis de `Gtk.accelerator_parse`).
+
+## Modo kiosco real (recomendado para bloqueo de verdad)
+
+En GNOME Wayland, la tecla Super, Alt+Tab y Alt+F4 las gestiona el compositor:
+la app no puede interceptarlas. Para un bloqueo real, ejecuta la app como único
+programa de una sesión kiosco con `cage`.
+
+1. Instala cage (una vez):
+
+   ```bash
+   sudo apt install cage
+   ```
+
+2. Cambia a una TTY: **Ctrl+Alt+F3**, inicia sesión.
+3. Lanza:
+
+   ```bash
+   cd ~/proyectos/youtube-lock
+   ./kiosk.sh "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+   ```
+
+4. Para volver a GNOME: **Ctrl+Alt+F2** (el script usa `cage -s`, que permite
+   cambiar de VT). Si quitas `-s`, el bloqueo es máximo pero no habrá escape
+   por teclado: solo SSH o reiniciar.
+
+## Salida de emergencia
+
+- Si estás en GNOME: Ctrl+Alt+F3 (TTY) y luego:
+
+  ```bash
+  pkill -f youtube_lock.py
+  ```
+
+- Si estás en cage con `-s`: Ctrl+Alt+F2 y mata el proceso igual.
+- Si todo falla: reinicia el equipo.
+
+## Limitaciones
+
+- No es un candado de seguridad del sistema: un niño con acceso a una terminal
+  puede matar el proceso. Es una barrera de interfaz, no un control de acceso.
+- Los vídeos con la inserción deshabilitada por el autor no se reproducen.
+- El audio necesita PipeWire/PulseAudio activo en la sesión del usuario.
+- En modo kiosco usa una contraseña solo ASCII (sin ñ ni acentos): el layout de
+  la TTY puede no coincidir con el de GNOME.
+- En modo GNOME (sin cage) la app no puede impedir atajos del compositor.
