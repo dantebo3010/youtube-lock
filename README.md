@@ -11,6 +11,9 @@ niños no puedan interactuar. Se sale únicamente con una contraseña.
   sin Referer, YouTube devuelve los errores 152/153.
 - El parámetro `autoplay` no arranca solo: la app lanza `video.play()` por JS
   desde el proceso principal nada más cargar y lo reanuda si YouTube pausa.
+- El vídeo **no está en bucle**: se reproduce una sola vez. Al terminar, la
+  app bloquea la sesión del sistema (`loginctl lock-session`) y a los 1,5 s
+  se cierra sola (ver «Bloqueo automático» más abajo).
 - Una capa transparente encima del vídeo se traga todos los clics, scroll y
   gestos táctiles.
 - Con el panel de contraseña oculto, la app también se traga todo el teclado
@@ -32,16 +35,44 @@ También acepta el ID a secas:
 ./run.sh aqz-KE-bpKQ
 ```
 
+`./run.sh` **sin argumentos guarda solo el portapapeles**: copia la URL del
+vídeo en el navegador (`Ctrl+C`) y lanza `./run.sh` — ya no hace falta
+ejecutar `./guarda.sh` a mano. Si el portapapeles no tiene una URL de
+YouTube, usa el último vídeo guardado y, si no hay ninguno, la demostración.
+Con argumento, manda el argumento y no toca el portapapeles.
+
+### Bloqueo automático al terminar
+
+Al acabar el vídeo (una sola reproducción, sin bucle) la app:
+
+1. Bloquea la sesión con `loginctl lock-session` (aparece la pantalla de
+   bloqueo de GNOME).
+2. A los 1,5 segundos se cierra sola, para no dejar el escritorio a la vista.
+
+Si el bloqueo falla (p. ej. sin systemd-logind), la app **no se cierra**: se
+queda activa para no dejar el equipo expuesto.
+
+No se bloquea en estos casos:
+
+- `--windowed` (modo de pruebas): no tiene que encerrar al que prueba.
+- Modo kiosco (`./kiosk.sh`): no hay pantalla de bloqueo de GNOME en la TTY y
+  cerrar cage dejaría la terminal a la vista; la propia app sigue siendo el
+  candado.
+
+Para probarlo rápido: `./run.sh` con un vídeo corto.
+
 ### Flujo sin teclear la URL en la TTY
 
 La TTY no comparte el portapapeles con GNOME, así que se divide en dos pasos:
 
 1. Copia la URL del vídeo en el navegador (`Ctrl+C`).
 2. En GNOME: `./guarda.sh` (lee el portapapeles, extrae el ID y lo guarda).
+   `./run.sh` sin argumentos hace lo mismo automáticamente.
 3. `Ctrl+Alt+F3` → en la TTY: `./kiosk.sh` **sin argumentos** → usa ese vídeo.
 
-`./run.sh` sin argumentos también usa el último vídeo guardado; si no hay ninguno,
-se usa el de demostración.
+`./run.sh` sin argumentos guarda el portapapeles y usa el resultado; si no
+hay nada válido, usa el último vídeo guardado y, si no hay ninguno, el de
+demostración.
 
 La primera vez pide crear la contraseña. Después:
 

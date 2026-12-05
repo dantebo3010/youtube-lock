@@ -2,8 +2,28 @@
 # guardar el vídeo actual del portapapeles como "último vídeo"
 # Flujo: copias la URL en Brave (Ctrl+C) → ejecutas esto en GNOME →
 #       cambias a la TTY (Ctrl+Alt+F3) → "./kiosk.sh" sin argumentos.
+# Uso: ./guarda.sh [--quiet]   (--quiet: sin mensajes de éxito; lo usa run.sh)
 set -euo pipefail
 cd "$(dirname "$0")"
+
+QUIETO=0
+for arg in "$@"; do
+    case "$arg" in
+        -q|--quiet)
+            QUIETO=1
+            ;;
+        -h|--help)
+            echo "Uso: ./guarda.sh [--quiet]"
+            echo "Guarda la URL de YouTube del portapapeles como último vídeo"
+            echo "(${XDG_CONFIG_HOME:-$HOME/.config}/youtube-lock/ultimo_video.txt)."
+            exit 0
+            ;;
+        *)
+            echo "Opción desconocida: $arg (prueba --quiet)" >&2
+            exit 2
+            ;;
+    esac
+done
 
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/youtube-lock"
 ULTIMO="$CONFIG_DIR/ultimo_video.txt"
@@ -59,5 +79,7 @@ fi
 # --- 3. guardar -------------------------------------------------------------
 mkdir -p "$CONFIG_DIR"
 printf '%s\n' "$ID" > "$ULTIMO"
-echo "Último vídeo guardado: $ID"
-echo "En la TTY: ./kiosk.sh   (sin argumentos usa este vídeo)"
+if [ "$QUIETO" -eq 0 ]; then
+    echo "Último vídeo guardado: $ID"
+    echo "En la TTY: ./kiosk.sh   (sin argumentos usa este vídeo)"
+fi

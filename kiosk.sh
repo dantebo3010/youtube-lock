@@ -27,5 +27,8 @@ if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "$XDG_RUNTIME_DIR/bus" ]; then
 fi
 # Distribución de teclado para que la contraseña se escriba igual que en GNOME.
 export XKB_DEFAULT_LAYOUT="${XKB_DEFAULT_LAYOUT:-es}"
+# La app sabe que está en kiosco: al terminar el vídeo no intenta bloquear la
+# sesión (aquí no hay pantalla de bloqueo de GNOME) y sigue ella como candado.
+export YT_LOCK_KIOSK=1
 
 exec cage -s -- python3 youtube_lock.py "$@"

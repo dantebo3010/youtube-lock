@@ -3,7 +3,8 @@
 
 Pensado para dejar la pantalla "fija" a los niños: el vídeo se reproduce a
 pantalla completa, se bloquean ratón y teclado, y solo se sale con la
-contraseña (Ctrl+Alt+Shift+P).
+contraseña (Ctrl+Alt+Shift+P). Al terminar el vídeo se bloquea la sesión
+del sistema y la app se cierra sola.
 
 Requiere GTK3 + WebKitGTK 4.1 (paquetes gir1.2-webkit2-4.1 en Ubuntu).
 """
@@ -19,6 +20,7 @@ import json
 import os
 import re
 import secrets
+import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import urlparse
@@ -57,6 +59,8 @@ def debug(*args: object) -> None:
 # Lanza el vídeo desde el proceso de la aplicación: el parámetro autoplay no
 # basta y un script dentro de la página recibe NotAllowedError, pero
 # run_javascript() sí tiene permiso de reproducción.
+# "terminado" se comprueba antes que nada: si no, el play() de abajo
+# reiniciaría el vídeo desde el principio cuando ya había acabado.
 KICK_JS = """
 (() => {
     try {
@@ -64,6 +68,7 @@ KICK_JS = """
         var video = frame && frame.contentDocument
             && frame.contentDocument.querySelector("video");
         if (!video) { return "sin-video"; }
+        if (video.ended) { return "terminado"; }
         if (!video.paused) { return "sonando"; }
         var p = video.play();
         if (p && p.catch) { p.catch(function () {}); }
@@ -168,8 +173,6 @@ def youtube_embed(url: str) -> str:
 
     params = {
         "autoplay": "1",
-        "loop": "1",
-        "playlist": video_id,
         "controls": "0",
         "rel": "0",
         "disablekb": "1",
@@ -179,6 +182,8 @@ def youtube_embed(url: str) -> str:
         "playsinline": "1",
     }
     query = "&".join(f"{key}={value}" for key, value in params.items())
+    # Sin bucle (loop/playlist): el vídeo se reproduce una sola vez para que
+    # "al terminar" se pueda detectar y bloquear la máquina.
     # nocookie en vez de www: el dominio www devuelve "Error 152-4" (vídeo no
     # disponible) cuando el embed se sirve desde un documento load_html.
     return f"https://www.youtube-nocookie.com/embed/{video_id}?{query}"
@@ -190,6 +195,33 @@ def parse_qs_value(query: str, key: str) -> str | None:
         if name == key:
             return value
     return None
+
+
+# ---------------------------------------------------------------------------
+# Bloqueo de sesión
+# ---------------------------------------------------------------------------
+
+def lock_session() -> bool:
+    """Bloquea la sesión gráfica del usuario. Devuelve True si el sistema lo aceptó."""
+    session = os.environ.get("XDG_SESSION_ID")
+    attempts = [
+        ["loginctl", "lock-session"] + ([session] if session else []),
+        ["loginctl", "lock-sessions"],
+        ["gnome-screensaver-command", "-l"],
+    ]
+    for cmd in attempts:
+        try:
+            proc = subprocess.run(cmd, capture_output=True, timeout=10)
+        except (FileNotFoundError, OSError, subprocess.TimeoutExpired):
+            continue  # herramienta no instalada: probar la siguiente
+        if proc.returncode == 0:
+            debug("sesión bloqueada con:", " ".join(cmd))
+            return True
+        debug(
+            "no bloqueó", cmd[0] + ":",
+            proc.stderr.decode(errors="replace").strip() or f"código {proc.returncode}",
+        )
+    return False
 
 
 # ---------------------------------------------------------------------------
@@ -424,9 +456,33 @@ iframe {{
             debug("kick error:", exc)
             result = "error"
         debug(f"kick #{self._kick_attempts}:", result)
+        if result == "terminado":
+            # Fin del vídeo: bloquear la máquina y dejar de reprogramar kicks.
+            GLib.idle_add(self._on_video_finished)
+            return False
         # Revisar menos a menudo cuando ya suena, para reanudar si YouTube lo
-        # pausa (anuncios, fin del bucle, etc.).
+        # pausa (anuncios, por ejemplo).
         GLib.timeout_add(6000 if result == "sonando" else 2500, self._kick_playback)
+
+    def _on_video_finished(self) -> None:
+        """El vídeo terminó: bloquear la sesión del sistema y cerrar la app."""
+        debug("vídeo terminado")
+        # Modo ventana (pruebas): no se bloquea, para no encerrar al que prueba.
+        if self.windowed:
+            debug("modo ventana: no se bloquea la sesión")
+            return
+        # Modo kiosco (cage): no hay pantalla de bloqueo de GNOME y salir
+        # dejaría la TTY a la vista; la propia app sigue siendo el candado.
+        if os.environ.get("YT_LOCK_KIOSK") == "1":
+            debug("modo kiosco: la app sigue activa como candado")
+            return
+        if lock_session():
+            # Dejar tiempo a que aparezca la pantalla de bloqueo antes de
+            # cerrar, para que no se vea el escritorio por un instante.
+            GLib.timeout_add(1500, self.app.quit)
+        else:
+            # Sin bloqueo posible: la app sigue ahí, protegida por contraseña.
+            debug("no se pudo bloquear la sesión: la app se queda activa")
 
     def _on_load_failed(self, _webview, event, uri, error):
         debug("load-failed:", event, uri, error.message)
