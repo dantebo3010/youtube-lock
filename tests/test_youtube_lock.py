@@ -15,6 +15,15 @@ from pathlib import Path
 from unittest import mock
 
 
+class _ModuloStub(types.ModuleType):
+    """Módulo falso: cualquier atributo es una clase vacía (Gtk.Window…)."""
+
+    def __getattr__(self, nombre):
+        clase = type(nombre, (), {})
+        setattr(self, nombre, clase)
+        return clase
+
+
 def _instalar_stub_gi():
     if "gi" in sys.modules:
         return
@@ -22,10 +31,9 @@ def _instalar_stub_gi():
     gi.require_version = lambda *args: None
     repository = types.ModuleType("gi.repository")
     for nombre in ("Gdk", "GLib", "Gtk", "WebKit2"):
-        modulo = types.ModuleType("gi.repository." + nombre)
+        modulo = _ModuloStub("gi.repository." + nombre)
         setattr(repository, nombre, modulo)
         sys.modules["gi.repository." + nombre] = modulo
-    repository.WebKit2.WebView = type("WebView", (), {})
     gi.repository = repository
     sys.modules["gi"] = gi
     sys.modules["gi.repository"] = repository
