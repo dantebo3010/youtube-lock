@@ -176,6 +176,13 @@ arranque.
   oculto. En Wayland el compositor sigue manejando sus propios atajos: para
   bloqueo real usa el modo kiosco con `cage`.
 
+## Contribuir
+
+Las mejoras y reportes de fallos son bienvenidos. Consulta
+[`CONTRIBUTING.md`](CONTRIBUTING.md) y los issues con las etiquetas
+[`good first issue`](https://github.com/dncfer/youtube-lock/labels/good%20first%20issue)
+y [`help wanted`](https://github.com/dncfer/youtube-lock/labels/help%20wanted).
+
 ## Licencia
 
 MIT. Consulta el archivo [`LICENSE`](LICENSE).
