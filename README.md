@@ -175,3 +175,7 @@ arranque.
   `Gdk.Seat.grab` y bloquea también Super/Alt+Tab mientras el panel está
   oculto. En Wayland el compositor sigue manejando sus propios atajos: para
   bloqueo real usa el modo kiosco con `cage`.
+
+## Licencia
+
+MIT. Consulta el archivo [`LICENSE`](LICENSE).
