@@ -239,6 +239,7 @@ class LockWindow(Gtk.Window):
         self.panel_visible = False
         self.video_loaded = False
         self._kick_attempts = 0
+        self._keyboard_grabbed = False
 
         self.get_style_context().add_class("lock-window")
         self.set_decorated(False)
@@ -247,6 +248,7 @@ class LockWindow(Gtk.Window):
         self.set_skip_taskbar_hint(True)
         self.set_skip_pager_hint(True)
         self.connect("delete-event", self._on_delete)
+        self.connect("destroy", self._on_window_destroy)
         self.connect("key-press-event", self._on_key)
         self.connect("window-state-event", self._on_window_state)
 
@@ -492,12 +494,59 @@ iframe {{
         debug("console:", *args)
         return False
 
+    def _grab_keyboard(self):
+        """Atrapa TODO el teclado a nivel X11/Wayland mientras el panel está oculto.
+
+        Sin esto, el compositor (Cinnamon/GNOME) procesa Super, Alt+Tab, etc.
+        antes de que la ventana reciba la tecla.
+        """
+        if self.windowed or self.panel_visible or self._keyboard_grabbed:
+            return False
+        gdk_window = self.get_window()
+        if gdk_window is None:
+            return False
+        display = self.get_display()
+        seat = display.get_default_seat() if display is not None else None
+        if seat is None:
+            return False
+        try:
+            status = seat.grab(
+                gdk_window,
+                Gdk.SeatCapabilities.KEYBOARD,
+                False,
+                None, None, None, None,
+            )
+        except (GLib.Error, TypeError) as exc:
+            debug("keyboard grab error:", exc)
+            return False
+        self._keyboard_grabbed = status == Gdk.GrabStatus.SUCCESS
+        debug("keyboard grab:", status)
+        return False
+
+    def _ungrab_keyboard(self):
+        if not self._keyboard_grabbed:
+            return
+        display = self.get_display()
+        seat = display.get_default_seat() if display is not None else None
+        if seat is not None:
+            try:
+                seat.ungrab()
+            except (GLib.Error, TypeError):
+                pass
+        self._keyboard_grabbed = False
+        debug("keyboard ungrab")
+
+    def _on_window_destroy(self, *_args):
+        self._ungrab_keyboard()
+
     def _on_delete(self, *_args):
         return False if self.windowed else True
 
     def _on_window_state(self, _widget, event):
         if not self.windowed and not (event.new_window_state & Gdk.WindowState.FULLSCREEN):
             GLib.idle_add(self._ensure_fullscreen)
+        elif not self.windowed:
+            GLib.timeout_add(300, self._grab_keyboard)
         return False
 
     def _ensure_fullscreen(self):
@@ -553,6 +602,7 @@ iframe {{
     def show_panel(self) -> None:
         if self.panel_visible:
             return
+        self._ungrab_keyboard()
         self.panel_visible = True
         # El panel tiene no_show_all para que no aparezca al mostrar la
         # ventana; hay que desactivarlo temporalmente para poder mostrarlo.
@@ -570,6 +620,8 @@ iframe {{
         self.panel_visible = False
         self.panel.hide()
         self.webview.grab_focus()
+        if not self.windowed:
+            GLib.timeout_add(150, self._grab_keyboard)
 
     def _on_submit(self, *_args) -> None:
         if self.cfg is None:
@@ -627,6 +679,7 @@ class LockApp(Gtk.Application):
         self.window.present()
         if not self.windowed:
             self.window.fullscreen()
+            GLib.timeout_add(300, self.window._grab_keyboard)
 
         try:
             self.inhibit_cookie = self.inhibit(

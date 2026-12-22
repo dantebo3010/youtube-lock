@@ -22,6 +22,28 @@ niños no puedan interactuar. Se sale únicamente con una contraseña.
 - La contraseña se guarda como hash PBKDF2-HMAC-SHA256 (260.000 iteraciones,
   sal aleatoria) en `~/.config/youtube-lock/config.json` con permisos `600`.
 
+## Instalación / verificación (otra máquina)
+
+Dependencias del sistema (Ubuntu/Debian): Python 3 + GTK/WebKit2 + GStreamer
+con códecs H.264 (`gstreamer1.0-libav`, `gstreamer1.0-plugins-bad`) + systemd.
+`cage` solo es necesario para el modo kiosco real.
+
+```bash
+cd ~/proyectos/youtube-lock
+make setup      # instala dependencias del sistema (apt) y marca scripts ejecutables
+make doctor     # verifica que todo esté listo
+```
+
+> Sin los códecs H.264 el audio puede oírse pero el vídeo de YouTube queda en
+> negro. `make doctor` lo detecta.
+
+Si no usas `make`, puedes ejecutar directamente:
+
+```bash
+chmod +x run.sh guarda.sh kiosk.sh youtube_lock.py doctor.sh
+./doctor.sh
+```
+
 ## Uso normal
 
 ```bash
@@ -94,10 +116,17 @@ En GNOME Wayland, la tecla Super, Alt+Tab y Alt+F4 las gestiona el compositor:
 la app no puede interceptarlas. Para un bloqueo real, ejecuta la app como único
 programa de una sesión kiosco con `cage`.
 
-1. Instala cage (una vez):
+1. Instala dependencias (una vez):
 
    ```bash
-   sudo apt install cage
+   make setup
+   # o solo cage: sudo apt install cage
+   ```
+
+   Verifica el modo kiosco:
+
+   ```bash
+   ./doctor.sh --kiosk
    ```
 
 2. Cambia a una TTY: **Ctrl+Alt+F3**, inicia sesión.
@@ -123,6 +152,17 @@ programa de una sesión kiosco con `cage`.
 - Si estás en cage con `-s`: Ctrl+Alt+F2 y mata el proceso igual.
 - Si todo falla: reinicia el equipo.
 
+## Comprobación rápida (antes de llevarlo a otra máquina)
+
+```bash
+make check   # sintaxis Python/bash
+make doctor  # dependencias y entorno
+```
+
+`doctor.sh` no puede probar hardware real (impresora, pantalla de bloqueo,
+audio), pero detecta las dependencias y condiciones que hoy suelen romper el
+arranque.
+
 ## Limitaciones
 
 - No es un candado de seguridad del sistema: un niño con acceso a una terminal
@@ -131,4 +171,7 @@ programa de una sesión kiosco con `cage`.
 - El audio necesita PipeWire/PulseAudio activo en la sesión del usuario.
 - En modo kiosco usa una contraseña solo ASCII (sin ñ ni acentos): el layout de
   la TTY puede no coincidir con el de GNOME.
-- En modo GNOME (sin cage) la app no puede impedir atajos del compositor.
+- En modo GNOME (sin cage) la app atrapa el teclado en X11 con
+  `Gdk.Seat.grab` y bloquea también Super/Alt+Tab mientras el panel está
+  oculto. En Wayland el compositor sigue manejando sus propios atajos: para
+  bloqueo real usa el modo kiosco con `cage`.

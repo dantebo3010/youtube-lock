@@ -12,7 +12,7 @@ cd "$(dirname "$0")"
 if [ "$#" -eq 0 ]; then
     # Guardar el portapapeles automáticamente. --quiet: sin salida propia;
     # los errores se descartan y aquí se avisa con un mensaje claro.
-    if ./guarda.sh --quiet 2>/dev/null; then
+    if bash ./guarda.sh --quiet 2>/dev/null; then
         ORIGEN="portapapeles"
     else
         ORIGEN="último guardado"
